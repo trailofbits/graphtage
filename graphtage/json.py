@@ -7,12 +7,14 @@
 
 import json
 import os
+from datetime import date, datetime, time
 
 import json5
 
 from .graphtage import (
     BoolNode,
     BuildOptions,
+    DateTimeNode,
     DictNode,
     Filetype,
     FixedKeyDictNode,
@@ -32,7 +34,7 @@ from .tree import ContainerNode, GraphtageFormatter, TreeNode
 
 
 def build_tree(
-        python_obj: int | float | bool | str | bytes | list | dict,
+        python_obj: int | float | bool | str | bytes | date | datetime | time | list | dict,
         options: BuildOptions | None = None,
         force_leaf_node: bool = False) -> TreeNode:
     """Builds a Graphtage tree from an arbitrary Python object.
@@ -47,7 +49,7 @@ def build_tree(
 
     Raises:
         ValueError: If :obj:`force_leaf_node` is :const:`True` and :obj:`python_obj` is *not* one of :class:`int`,
-            :class:`float`, :class:`bool`, :class:`str`, or :class:`bytes`.
+            :class:`float`, :class:`bool`, :class:`str`, :class:`bytes`, or a :mod:`datetime` date or time.
         ValueError: If the object is of an unsupported type.
 
     """
@@ -63,6 +65,9 @@ def build_tree(
         return StringNode(python_obj)
     elif isinstance(python_obj, bytes):
         return StringNode(python_obj.decode('utf-8'))
+    elif isinstance(python_obj, (date, time)):
+        # datetime is a subclass of date
+        return DateTimeNode(python_obj)
     elif force_leaf_node:
         raise ValueError(f"{python_obj!r} was expected to be an int or string, but was instead a {type(python_obj)}")
     elif isinstance(python_obj, (list, tuple)):
@@ -280,6 +285,10 @@ class JSONFormatter(GraphtageFormatter):
 
         """
         printer.write(json.dumps(node.object))
+
+    def print_DateTimeNode(self, printer: Printer, node: DateTimeNode):
+        """Prints a :class:`graphtage.DateTimeNode` as an ISO 8601 string, since JSON has no date type."""
+        printer.write(json.dumps(node.object.isoformat()))
 
     def print_KeyValuePairNode(self, printer: Printer, node: KeyValuePairNode):
         """Prints a :class:`graphtage.KeyValuePairNode`.
