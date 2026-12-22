@@ -169,3 +169,12 @@ class PLIST(Filetype):
 
     def get_default_formatter(self) -> PLISTFormatter:
         return PLISTFormatter.DEFAULT_INSTANCE
+
+
+# Tell every other formatter how to print a plist. Without this, they fall back to their generic container printer:
+def _print_PLISTNode_root(self: GraphtageFormatter, printer: Printer, node: PLISTNode):
+    # The root carries its own edits, and only plist has a `<plist>` wrapper to write around it
+    self.print(printer, node.root)
+
+
+GraphtageFormatter.print_PLISTNode = _print_PLISTNode_root

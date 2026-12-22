@@ -7,6 +7,7 @@ import toml
 from . import json
 from .edits import Replace
 from .graphtage import BuildOptions, Filetype, KeyValuePairNode, LeafNode, MappingNode, StringFormatter, StringNode
+from .plist import PLISTNode
 from .printer import Printer
 from .sequences import SequenceFormatter
 from .tree import Edit, EditedTreeNode, GraphtageFormatter, TreeNode
@@ -360,7 +361,7 @@ class TOMLFormatter(GraphtageFormatter):
         printer.newline()
 
     def print_MappingNode(self, printer: Printer, node: MappingNode):
-        if node.parent is not None:
+        if node.parent is not None and not isinstance(node.parent, PLISTNode):
             # This mapping is a value rather than the document, so there is no header to write it under:
             self.inline_tables.print_MappingNode(printer, node)
         else:
