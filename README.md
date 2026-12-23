@@ -74,6 +74,34 @@ $ graphtage --from-json config.txt config.json
 `--from-mime` and `--to-mime` do the same thing but take a MIME type rather than a format name, which matters for the
 formats that Graphtage registers under more than one type. Run `graphtage --help` for the accepted values.
 
+### Comparing Directories
+Pass two directories to compare regular files recursively. Graphtage pairs files by relative path and infers
+each pair's formats from the file extensions unless you specify input types.
+
+```console
+$ graphtage --no-status before/ after/
+Added: config/new.yaml
+Changed: config/service.json
+{
+    "port": 80 -> 443
+}
+Deleted: old.yaml
+```
+
+Graphtage lists changes in relative path order. It skips semantically equal files, empty directories, symlinks
+and special files. Files present on only one side are listed by name without parsing their contents. A file
+cannot be compared with a directory. If Graphtage cannot identify, read or parse a paired file, or encounters
+an error rendering its diff, it reports the path on STDERR and stops with status `2`. Output already written
+to STDOUT may contain a partial diff.
+
+[`kubectl diff`](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/) passes two directories
+of YAML files whose names identify resources. Specify YAML for both sides so Graphtage can read them without
+a `.yaml` extension.
+
+```sh
+KUBECTL_EXTERNAL_DIFF="graphtage --no-status --from-yaml --to-yaml" kubectl diff -f manifest.yaml
+```
+
 ### Output Formatting
 Graphtage performs an analysis on an intermediate representation of the trees that is divorced from the filetypes of the
 input files. This means, for example, that you can diff a JSON file against a YAML file. Also, the output format can be
