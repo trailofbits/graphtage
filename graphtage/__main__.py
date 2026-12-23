@@ -170,6 +170,10 @@ def main(argv=None) -> int:
         default=None,
         help='do not use ANSI color in the output'
     )
+    formatting.add_argument(
+        '--diff-foreground', choices=printermodule.DIFF_FOREGROUNDS, default='black',
+        help='text color on red and green ANSI highlights (default: %(default)s)'
+    )
     formatting.add_argument('--join-lists', '-jl', action='store_true',
                             help='do not print a newline after each list entry')
     formatting.add_argument('--join-dict-items', '-jd', action='store_true',
@@ -275,6 +279,7 @@ def main(argv=None) -> int:
         printer = printer_type(
             sys.stdout,
             ansi_color=ansi_color,
+            diff_foreground=args.diff_foreground,
             quiet=args.no_status or args.quiet,
             options={
                 'join_lists': args.condensed or args.join_lists,

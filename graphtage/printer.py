@@ -71,6 +71,7 @@ class RawWriter(Writer, Protocol):
 
 STRIKETHROUGH = '\u0336'
 UNDER_PLUS = '\u031F'
+DIFF_FOREGROUNDS = {'black': Fore.BLACK, 'white': Fore.WHITE}
 
 
 class CombiningMarkWriter(RawWriter):
@@ -188,6 +189,7 @@ class ANSIContext:
         self._fore: AnsiFore | None = fore
         self._back: AnsiBack | None = back
         self._style: AnsiStyle | None = style
+        self._in_diff = False
         self._start_code: str | None = None
         self._end_code: str | None = None
         self.is_applied: bool = False
@@ -228,6 +230,11 @@ class ANSIContext:
             self._start_code += self.parent.start_code
             parent_end_code = self.parent.end_code
 
+        # Syntax highlighting (e.g. keys and escapes) must not override the contrast of an edited value.
+        if self.parent is not None and self.parent._in_diff:
+            self._in_diff = True
+            self._fore = self._style = None
+
         if self._fore is not None and (self._parent is None or self._fore != self.parent.fore):
             self._start_code += self._fore
             if self._parent is None or self.parent.fore is None:
@@ -243,7 +250,8 @@ class ANSIContext:
         if self._style is not None and (self._parent is None or self._style != self.parent.style):
             self._start_code += self._style
             if self._parent is None or self.parent.style is None:
-                self._end_code = Style.RESET_ALL
+                # A full reset would also clear any colors inherited by the highlight.
+                self._end_code = Style.NORMAL if self._in_diff else Style.RESET_ALL
             else:
                 self._end_code = self.parent.style
 
@@ -466,7 +474,8 @@ class Printer(StatusWriter, RawWriter):
             out_stream: Writer | None = None,
             ansi_color: bool | None = None,
             quiet: bool = False,
-            options: dict[str, Any] | None = None
+            options: dict[str, Any] | None = None,
+            diff_foreground: str = 'black'
     ):
         """Initializes a Printer.
 
@@ -477,6 +486,7 @@ class Printer(StatusWriter, RawWriter):
             quiet: If :const:`True`, progress and status messages will be suppressed.
             options: An optional dict, the keys of which will be set as attributes of this class. This is used to
                 provide additional formatting options to functions that use this printer.
+            diff_foreground: Text color on red and green terminal highlights, either 'black' or 'white'.
 
         """
         if out_stream is None:
@@ -486,6 +496,9 @@ class Printer(StatusWriter, RawWriter):
             quiet=quiet
         )
         self._context_type: type[ANSIContext] = ANSIContext
+        if diff_foreground not in DIFF_FOREGROUNDS:
+            raise ValueError(f"Unknown diff foreground: {diff_foreground}")
+        self._diff_foreground = DIFF_FOREGROUNDS[diff_foreground]
         self.out_stream: CombiningMarkWriter = CombiningMarkWriter(self)
         """The stream wrapped by this printer."""
         self.indents: int = 0
@@ -545,6 +558,18 @@ class Printer(StatusWriter, RawWriter):
     def background(self, bg_color: AnsiBack) -> ANSIContext:
         """Returns a new context for this printer with the given background color."""
         return self._context_type(self, back=bg_color)
+
+    @only_ansi
+    def diff_highlight(self, background: AnsiBack) -> ANSIContext:
+        """Highlights a change while preserving the surrounding syntax colors."""
+        context = self.color(self._diff_foreground).background(background)
+        # Many terminals render bold black as a lighter shade of gray.
+        if self._diff_foreground == Fore.WHITE:
+            context = context.bright()
+        elif self.context().style is not None:
+            context = self._context_type(context, style=Style.NORMAL)
+        context._in_diff = True
+        return context
 
     @only_ansi
     def bright(self) -> ANSIContext:
@@ -649,6 +674,10 @@ class HTMLPrinter(Printer):
                     Printer.newline(self.printer)
 
         return Element(self)
+
+    def diff_highlight(self, background: AnsiBack) -> ANSIContext:
+        """Keep HTML's fixed palette independent of the terminal theme."""
+        return self.bright().color(Fore.WHITE).background(background)
 
     def strike(self):
         return self.html_element('span', inline=True, style='text-decoration: line-through;')

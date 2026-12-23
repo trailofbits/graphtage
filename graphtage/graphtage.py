@@ -873,12 +873,12 @@ class StringFormatter(GraphtageFormatter):
                     remove_seq.append(to_remove)
                     add_seq.append(to_add)
                 else:
-                    with printer.color(Fore.WHITE).background(Back.RED).bright(), printer.strike():
+                    with printer.diff_highlight(Back.RED), printer.strike():
                         for rm in remove_seq:
                             self.write_char(p, rm, index, num_edits, removed=True)
                             index += 1
                     remove_seq = []
-                    with printer.color(Fore.WHITE).background(Back.GREEN).bright(), printer.under_plus():
+                    with printer.diff_highlight(Back.GREEN), printer.under_plus():
                         for add in add_seq:
                             self.write_char(p, add, index, num_edits, inserted=True)
                             index += 1
@@ -890,11 +890,11 @@ class StringFormatter(GraphtageFormatter):
                     if matched is not None:
                         self.write_char(p, matched, index, num_edits)
                         index += 1
-            with printer.color(Fore.WHITE).background(Back.RED).bright(), printer.strike():
+            with printer.diff_highlight(Back.RED), printer.strike():
                 for rm in remove_seq:
                     self.write_char(p, rm, index, num_edits, removed=True)
                     index += 1
-            with printer.color(Fore.WHITE).background(Back.GREEN).bright(), printer.under_plus():
+            with printer.diff_highlight(Back.GREEN), printer.under_plus():
                 for add in add_seq:
                     self.write_char(p, add, index, num_edits, inserted=True)
                     index += 1
