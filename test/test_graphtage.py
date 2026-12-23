@@ -2,6 +2,8 @@ import random
 from io import StringIO
 from unittest import TestCase
 
+from colorama import Back, Fore
+
 import graphtage
 import graphtage.json
 import graphtage.multiset
@@ -17,6 +19,14 @@ def unordered(*values) -> graphtage.UnorderedListNode:
 
 def ordered(*values) -> graphtage.ListNode:
     return graphtage.ListNode([graphtage.IntegerNode(v) for v in values])
+
+
+def string_change(removed: str = "", inserted: str = "") -> str:
+    """Expected ANSI output for a run of edits inside a green string."""
+    return (
+        f"{Fore.BLACK}{Back.RED}{removed}{Back.RESET}{Fore.GREEN}"
+        f"{Fore.BLACK}{Back.GREEN}{inserted}{Back.RESET}{Fore.GREEN}"
+    )
 
 
 class TestGraphtage(TestCase):
@@ -41,7 +51,11 @@ class TestGraphtage(TestCase):
         p = Printer(ansi_color=True, out_stream=out_stream)
         diff.print(p)
         self.assertEqual(diff.edited_cost(), 3)
-        self.assertEqual('\x1b[32m"\x1b[37m\x1b[41m\x1b[1m\x1b[0m\x1b[49m\x1b[32m\x1b[37m\x1b[42m\x1b[1m\x1b[0m\x1b[49m\x1b[32ma\x1b[37m\x1b[41m\x1b[1mb̶\x1b[0m\x1b[49m\x1b[32m\x1b[37m\x1b[42m\x1b[1mz̟\x1b[0m\x1b[49m\x1b[32mc\x1b[37m\x1b[41m\x1b[1m\x1b[0m\x1b[49m\x1b[32m\x1b[37m\x1b[42m\x1b[1m\x1b[0m\x1b[49m\x1b[32m\x1b[37m\x1b[41m\x1b[1md̶\x1b[0m\x1b[49m\x1b[32m\x1b[37m\x1b[42m\x1b[1m\x1b[0m\x1b[49m\x1b[32me\x1b[37m\x1b[41m\x1b[1mf̶\x1b[0m\x1b[49m\x1b[32m\x1b[37m\x1b[42m\x1b[1md̟\x1b[0m\x1b[49m\x1b[32m"\x1b[39m', out_stream.getvalue())
+        self.assertEqual(
+            f'{Fore.GREEN}"{string_change()}a{string_change("b̶", "z̟")}c'
+            f'{string_change()}{string_change("d̶")}e{string_change("f̶", "d̟")}"{Fore.RESET}',
+            out_stream.getvalue()
+        )
 
     def test_string_diff_substitution_run(self):
         s1 = graphtage.StringNode('abcdefg')
@@ -51,7 +65,11 @@ class TestGraphtage(TestCase):
         p = Printer(ansi_color=True, out_stream=out_stream)
         diff.print(p)
         self.assertEqual(diff.edited_cost(), 3)
-        self.assertEqual('\x1b[32m"\x1b[37m\x1b[41m\x1b[1m\x1b[0m\x1b[49m\x1b[32m\x1b[37m\x1b[42m\x1b[1m\x1b[0m\x1b[49m\x1b[32ma\x1b[37m\x1b[41m\x1b[1m\x1b[0m\x1b[49m\x1b[32m\x1b[37m\x1b[42m\x1b[1m\x1b[0m\x1b[49m\x1b[32mb\x1b[37m\x1b[41m\x1b[1mc̶d̶e̶\x1b[0m\x1b[49m\x1b[32m\x1b[37m\x1b[42m\x1b[1mh̟i̟j̟\x1b[0m\x1b[49m\x1b[32mf\x1b[37m\x1b[41m\x1b[1m\x1b[0m\x1b[49m\x1b[32m\x1b[37m\x1b[42m\x1b[1m\x1b[0m\x1b[49m\x1b[32mg\x1b[37m\x1b[41m\x1b[1m\x1b[0m\x1b[49m\x1b[32m\x1b[37m\x1b[42m\x1b[1m\x1b[0m\x1b[49m\x1b[32m"\x1b[39m', out_stream.getvalue())
+        self.assertEqual(
+            f'{Fore.GREEN}"{string_change()}a{string_change()}b{string_change("c̶d̶e̶", "h̟i̟j̟")}'
+            f'f{string_change()}g{string_change()}"{Fore.RESET}',
+            out_stream.getvalue()
+        )
 
     def test_small_diff(self):
         diff = self.small_from.diff(self.small_to)
