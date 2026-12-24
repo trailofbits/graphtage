@@ -19,19 +19,20 @@ class PLISTNode(ContainerNode):
         return self.root.to_obj()
 
     def edits(self, node: 'TreeNode') -> Edit:
-        if isinstance(node, PLISTNode):
-            return EditCollection(
-                from_node=self,
-                to_node=node,
-                edits=iter((
-                    Match(self, node, 0),
-                    self.root.edits(node.root)
-                )),
-                collection=list,
-                add_to_collection=list.append,
-                explode_edits=False
-            )
-        return self.root.edits(node)
+        # The edit of the root must stay a sub-edit, also if the other file is not a plist. If it is returned directly,
+        # it gets assigned to this node instead of to the root, which then prints as if it was not edited.
+        to_root = node.root if isinstance(node, PLISTNode) else node
+        return EditCollection(
+            from_node=self,
+            to_node=node,
+            edits=iter((
+                Match(self, node, 0),
+                self.root.edits(to_root)
+            )),
+            collection=list,
+            add_to_collection=list.append,
+            explode_edits=False
+        )
 
     def calculate_total_size(self) -> int:
         return self.root.calculate_total_size()

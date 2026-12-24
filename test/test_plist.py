@@ -33,6 +33,16 @@ class TestPLISTInOtherFormats(TestCase):
                 self.assertIn(' -> ', rendered)
                 self.assertIn('57', rendered)
 
+    def test_edits_of_the_root_against_another_filetype(self):
+        for from_obj, to_obj in (({'a': 1}, {'a': 1, 'b': 2}), ({'a': 1, 'b': 2}, {'a': 1}), ([1, 2], [1, 3])):
+            to_tree = graphtage.json.build_tree(to_obj)
+            for name in graphtage.FILETYPES_BY_TYPENAME:
+                with self.subTest(from_obj=from_obj, to_obj=to_obj, filetype=name):
+                    self.assertEqual(
+                        self.render(name, self.build(from_obj).diff(self.build(to_obj))),
+                        self.render(name, self.build(from_obj).diff(to_tree))
+                    )
+
     def test_unedited_plist_prints_like_its_root(self):
         obj = {'Name': 'App', 'Sizes': [1, 2], 'Nested': {'Key': 'value'}}
         for name in graphtage.FILETYPES_BY_TYPENAME:
