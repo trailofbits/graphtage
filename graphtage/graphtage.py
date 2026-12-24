@@ -82,7 +82,7 @@ class LeafNode(TreeNode):
 
     def edits(self, node: TreeNode) -> Edit:
         if isinstance(node, LeafNode):
-            return Match(self, node, exact_string_distance(str(self.object), str(node.object)))
+            return Match(self, node, exact_string_distance(str(self), str(node)))
         elif isinstance(node, ContainerNode):
             return Replace(self, node)
 
@@ -998,7 +998,11 @@ class DateTimeNode(LeafNode):
 
     def print(self, printer: Printer):
         """Prints the ISO 8601 representation of the wrapped object."""
-        printer.write(self.object.isoformat())
+        printer.write(str(self))
+
+    def __str__(self):
+        # The `str` of a datetime has a space instead of the `T`, so it would differ from the same time in a JSON file
+        return self.object.isoformat()
 
 
 class NullNode(LeafNode):

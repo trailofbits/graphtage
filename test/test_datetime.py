@@ -1,3 +1,4 @@
+import configparser
 import datetime
 import json
 import plistlib
@@ -63,6 +64,22 @@ class TestDateTime(TestCase):
             json.loads(self.render('json', tree))
         )
         self.assertEqual({'date': DATE, 'at': DATETIME, 'time': '03:04:05'}, yaml.safe_load(self.render('yaml', tree)))
+
+    def test_same_time_as_a_json_string(self):
+        for contents in ('at = 2026-01-02\n', 'at = 2026-01-02T03:04:05\n', 'at = 03:04:05\n'):
+            tree = self.build('toml', contents.encode('utf-8'))
+            for text, is_changed in ((contents[5:-1], False), (contents[5:-2] + '9', True)):
+                with self.subTest(contents=contents, text=text):
+                    other = graphtage.json.build_tree({'at': text})
+                    self.assertEqual(is_changed, ' -> ' in self.render('json', tree.diff(other)))
+                    self.assertEqual(is_changed, ' -> ' in self.render('json', other.diff(tree)))
+
+    def test_ini_and_xml_print_iso_8601_without_quotes(self):
+        tree = graphtage.json.build_tree({'s': {'date': DATE, 'at': DATETIME}})
+        parser = configparser.ConfigParser()
+        parser.read_string(self.render('ini', tree))
+        self.assertEqual({'date': '2026-01-02', 'at': '2026-01-02T03:04:05'}, dict(parser['s']))
+        self.assertIn('at=2026-01-02T03:04:05', self.render('xml', tree))
 
     def test_plist_converts_dates_to_utc_datetimes(self):
         zone = datetime.timezone(datetime.timedelta(hours=8))
