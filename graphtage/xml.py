@@ -429,7 +429,7 @@ class XMLFormatter(GraphtageFormatter):
                 printer.newline()
 
     def print_LeafNode(self, printer: Printer, node: LeafNode):
-        printer.write(html.escape(str(node.object)))
+        printer.write(html.escape(str(node)))
 
     def print_XMLElement(self, printer: Printer, node: XMLElement):
         printer.write('<')

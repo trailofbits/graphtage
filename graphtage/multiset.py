@@ -96,7 +96,7 @@ def _leaf_pair(from_node: TreeNode, to_node: TreeNode) -> Pair | None:
         if isinstance(from_node.object, str) == isinstance(to_node.object, str):
             return from_node.object, to_node.object
         return None
-    return str(from_node.object), str(to_node.object)
+    return str(from_node), str(to_node)
 
 
 def _collect_pairs(from_node: TreeNode, to_node: TreeNode, pairs: list[Pair]) -> None:

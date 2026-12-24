@@ -15,7 +15,7 @@ import configparser
 import os
 
 from . import json
-from .graphtage import BuildOptions, Filetype, KeyValuePairNode, MappingNode, StringFormatter, StringNode
+from .graphtage import BuildOptions, DateTimeNode, Filetype, KeyValuePairNode, MappingNode, StringFormatter, StringNode
 from .printer import Printer
 from .sequences import SequenceFormatter
 from .tree import GraphtageFormatter, TreeNode
@@ -147,6 +147,10 @@ class INIFormatter(GraphtageFormatter):
                     for descendant in inserted.dfs():
                         _unquote(descendant)
         super().print(printer, *args, **kwargs)
+
+    def print_DateTimeNode(self, printer: Printer, node: DateTimeNode):
+        """Prints a :class:`graphtage.DateTimeNode` without quotes, since INI has no string delimiters."""
+        printer.write(str(node))
 
 
 class INI(Filetype):
