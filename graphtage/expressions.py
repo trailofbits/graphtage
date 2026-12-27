@@ -649,11 +649,14 @@ def infix_to_rpn(tokens: Iterable[Token]) -> Iterator[Token]:
                         # This opening bracket was used in a context that implies list creation rather than getitem
                         collection_stack[-1].num_commas = 1
                         collection_stack[-1].last_was_comma = True
-                elif isinstance(operators[-1], OpenParen):
-                    if operators[-1].is_function_call and collection_stack[-1].num_commas == 0:
-                        # Force function argument lists to be treated as tuples
-                        collection_stack[-1].last_was_comma = True
-                        collection_stack[-1].num_commas = 1
+                elif (
+                    isinstance(operators[-1], OpenParen)
+                    and operators[-1].is_function_call
+                    and collection_stack[-1].num_commas == 0
+                ):
+                    # Force function argument lists to be treated as tuples
+                    collection_stack[-1].last_was_comma = True
+                    collection_stack[-1].num_commas = 1
                 if collection_stack[-1].num_commas > 0:
                     size = collection_stack[-1].num_commas
                     if not collection_stack[-1].last_was_comma:
