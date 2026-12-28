@@ -367,7 +367,8 @@ class Remove(ConstantCostEdit):
         super().__init__(
             from_node=to_remove,
             to_node=remove_from,
-            cost=to_remove.total_size + penalty,
+            # Removing even an empty node, such as "" or null, is a change
+            cost=max(to_remove.total_size + penalty, 1),
         )
 
     def on_diff(self, from_node: EditedTreeNode):
@@ -400,7 +401,8 @@ class Insert(ConstantCostEdit):
         super().__init__(
             from_node=to_insert,
             to_node=insert_into,
-            cost=to_insert.total_size + penalty
+            # Inserting even an empty node, such as "" or null, is a change
+            cost=max(to_insert.total_size + penalty, 1)
         )
 
     def on_diff(self, from_node: EditedTreeNode):
