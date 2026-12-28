@@ -76,3 +76,54 @@ class TestCommandLine(unittest.TestCase):
             main(['graphtage', '-dumpversion'])
         self.assertEqual(EXIT_SUCCESS, exited.exception.code)
         self.assertEqual(version.VERSION_STRING, out.getvalue().strip())
+
+    def assert_differs(self, from_contents, to_contents, extension='json'):
+        from_path = self.write(f'one.{extension}', from_contents)
+        to_path = self.write(f'two.{extension}', to_contents)
+        status, output = self.run_graphtage('-j', from_path, to_path)
+        self.assertEqual(EXIT_DIFFERENCES_FOUND, status, output)
+        self.assertTrue(any(marker in output for marker in ('->', '++', '~~')), output)
+
+    def assert_identical(self, from_contents, to_contents, extension='json'):
+        from_path = self.write(f'one.{extension}', from_contents)
+        to_path = self.write(f'two.{extension}', to_contents)
+        status, output = self.run_graphtage('-j', from_path, to_path)
+        self.assertEqual(EXIT_SUCCESS, status, output)
+
+    def test_type_only_changes_are_differences(self):
+        """A string and a number, or a boolean and a number, used to match for free when their text agreed."""
+        pairs = [
+            ('"1"', '1'), ('true', '1'), ('false', '0'), ('"true"', 'true'), ('"null"', 'null'),
+        ]
+        for a, b in pairs:
+            for from_value, to_value in ((a, b), (b, a)):
+                for template in ('{"k": %s}', '[%s]', '[1, %s, 2]', '{"a": [{"k": %s}]}', '[[%s]]'):
+                    with self.subTest(from_value=from_value, to_value=to_value, template=template):
+                        self.assert_differs(template % from_value, template % to_value)
+
+    def test_type_only_changes_are_differences_in_yaml(self):
+        for from_value, to_value in (('true', '1'), ('false', '0'), ('"1"', '1')):
+            for template in ('k: %s\n', '- %s\n', 'k:\n  - %s\n'):
+                with self.subTest(from_value=from_value, to_value=to_value, template=template):
+                    self.assert_differs(template % from_value, template % to_value, 'yaml')
+                    self.assert_differs(template % to_value, template % from_value, 'yaml')
+
+    def test_inserting_or_removing_an_empty_item_is_a_difference(self):
+        """An item of size zero, such as `""` or `null`, used to be inserted or removed at no cost."""
+        pairs = [
+            ('[]', '[""]'), ('[]', '[null]'), ('["a"]', '["a", ""]'), ('["a"]', '["a", null]'),
+            ('[1, 2]', '[1, "", 2]'), ('{"a": []}', '{"a": [""]}'), ('[[]]', '[[null]]'),
+        ]
+        for a, b in pairs:
+            for from_contents, to_contents in ((a, b), (b, a)):
+                with self.subTest(from_contents=from_contents, to_contents=to_contents):
+                    self.assert_differs(from_contents, to_contents)
+
+    def test_equal_values_are_still_identical(self):
+        for contents in ('{"k": 1}', '[1, "1", true, false, 0, null, ""]', '{"a": [{"k": "1"}, [""]]}', '[]'):
+            with self.subTest(contents=contents):
+                self.assert_identical(contents, contents)
+        for from_contents, to_contents in (('{"k": 1}', '{"k": 1.0}'), ('[1]', '[1.0]'), ('[[0, "x"]]', '[[0.0, "x"]]')):
+            with self.subTest(from_contents=from_contents, to_contents=to_contents):
+                self.assert_identical(from_contents, to_contents)
+                self.assert_identical(to_contents, from_contents)
