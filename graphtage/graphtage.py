@@ -1,6 +1,7 @@
 __docformat__ = "google"
 
 import copy as copy_module
+import datetime
 import mimetypes
 import warnings
 from abc import ABC, ABCMeta, abstractmethod
@@ -81,7 +82,7 @@ class LeafNode(TreeNode):
 
     def edits(self, node: TreeNode) -> Edit:
         if isinstance(node, LeafNode):
-            return Match(self, node, exact_string_distance(str(self.object), str(node.object)))
+            return Match(self, node, exact_string_distance(str(self), str(node)))
         elif isinstance(node, ContainerNode):
             return Replace(self, node)
 
@@ -982,6 +983,26 @@ class BoolNode(LeafNode):
 
     def __init__(self, bool_like: bool):
         super().__init__(bool_like)
+
+
+class DateTimeNode(LeafNode):
+    """A node containing a date, a time of day, or both.
+
+    YAML, TOML, and plist files have a native syntax for these. A formatter for a format that does not should write
+    the ISO 8601 representation instead.
+
+    """
+
+    def __init__(self, date_like: datetime.date | datetime.datetime | datetime.time):
+        super().__init__(date_like)
+
+    def print(self, printer: Printer):
+        """Prints the ISO 8601 representation of the wrapped object."""
+        printer.write(str(self))
+
+    def __str__(self):
+        # The `str` of a datetime has a space instead of the `T`, so it would differ from the same time in a JSON file
+        return self.object.isoformat()
 
 
 class NullNode(LeafNode):

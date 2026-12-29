@@ -1,5 +1,6 @@
 """A :class:`graphtage.Filetype` for parsing, diffing, and rendering YAML files."""
 import os
+from datetime import time
 from io import StringIO
 
 from yaml import YAMLError, dump, load_all
@@ -14,6 +15,7 @@ from . import json
 from .edits import Insert, Match
 from .graphtage import (
     BuildOptions,
+    DateTimeNode,
     Filetype,
     KeyValuePairNode,
     LeafNode,
@@ -206,6 +208,13 @@ class YAMLFormatter(GraphtageFormatter):
 
     def print_LeafNode(self, printer: Printer, node: LeafNode):
         self.write_obj(printer, node.object)
+
+    def print_DateTimeNode(self, printer: Printer, node: DateTimeNode):
+        if isinstance(node.object, time):
+            # YAML has no type for a time without a date, and PyYAML would write a `!!python/object` tag
+            self.write_obj(printer, node.object.isoformat())
+        else:
+            self.write_obj(printer, node.object)
 
     def print_ContainerNode(self, printer: Printer, node: ContainerNode):
         """Prints a :class:`graphtage.ContainerNode`.

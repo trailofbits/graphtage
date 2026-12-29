@@ -131,7 +131,7 @@ def _leaf_strings(nodes: Sequence[TreeNode]) -> list[str | bytes]:
         if isinstance(node, StringNode):
             strings.append(node.object)
         elif isinstance(node, LeafNode):
-            strings.append(str(node.object))
+            strings.append(str(node))
     return strings
 
 

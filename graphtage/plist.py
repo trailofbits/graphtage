@@ -1,11 +1,22 @@
 """A :class:`graphtage.Filetype` for parsing, diffing, and rendering Apple plist files."""
 import os
+from datetime import datetime, time, timezone
 from plistlib import dumps, load
 from xml.parsers.expat import ExpatError
 
 from . import json
 from .edits import Edit, EditCollection, Match
-from .graphtage import BoolNode, BuildOptions, Filetype, FloatNode, IntegerNode, KeyValuePairNode, LeafNode, StringNode
+from .graphtage import (
+    BoolNode,
+    BuildOptions,
+    DateTimeNode,
+    Filetype,
+    FloatNode,
+    IntegerNode,
+    KeyValuePairNode,
+    LeafNode,
+    StringNode,
+)
 from .printer import Printer
 from .sequences import SequenceFormatter, SequenceNode
 from .tree import ContainerNode, GraphtageFormatter, TreeNode
@@ -131,6 +142,19 @@ class PLISTFormatter(GraphtageFormatter):
             printer.write("<true />")
         else:
             printer.write("<false />")
+
+    def print_DateTimeNode(self, printer: Printer, node: DateTimeNode):
+        obj = node.object
+        if isinstance(obj, time):
+            # A plist has no type for a time without a date
+            printer.write(f"<string>{obj.isoformat()}</string>")
+            return
+        elif not isinstance(obj, datetime):
+            obj = datetime(obj.year, obj.month, obj.day)
+        elif obj.tzinfo is not None:
+            # plist dates are always in UTC
+            obj = obj.astimezone(timezone.utc).replace(tzinfo=None)
+        self.write_obj(printer, obj)
 
     def print_LeafNode(self, printer: Printer, node: LeafNode):
         self.write_obj(printer, node.object)
