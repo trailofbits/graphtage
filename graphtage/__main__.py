@@ -1,8 +1,11 @@
 import argparse
+import csv
+import html
 import logging
 import mimetypes
 import os
 import sys
+from collections.abc import Iterator
 
 from colorama.ansi import Fore
 
@@ -103,9 +106,9 @@ def main(argv=None) -> int:
                     'and Python pickle.'
     )
     parser.add_argument('FROM_PATH', type=str, nargs='?', default='-',
-                        help='the source file to diff; pass \'-\' to read from STDIN')
+                        help='the source file or directory to diff recursively; pass \'-\' to read from STDIN')
     parser.add_argument('TO_PATH', type=str, nargs='?', default='-',
-                        help='the file to diff against; pass \'-\' to read from STDIN')
+                        help='the file or directory to diff against; pass \'-\' to read from STDIN')
     file_type_group = parser.add_argument_group(title='input file types')
     file1_type_group = file_type_group.add_mutually_exclusive_group()
     file1_type_group.add_argument(
@@ -127,6 +130,7 @@ def main(argv=None) -> int:
         mime = filetype.default_mimetype
         file1_type_group.add_argument(
             f'--from-{typename}',
+            dest='from_mime',
             action='store_const',
             const=mime,
             default=None,
@@ -134,6 +138,7 @@ def main(argv=None) -> int:
         )
         file2_type_group.add_argument(
             f'--to-{typename}',
+            dest='to_mime',
             action='store_const',
             const=mime,
             default=None,
@@ -263,8 +268,8 @@ def main(argv=None) -> int:
     enable_ansi_support(force_color=bool(args.color))
 
     if args.html:
-        from_file = os.path.basename(args.FROM_PATH)
-        to_file = os.path.basename(args.TO_PATH)
+        from_file = html.escape(os.path.basename(os.path.normpath(args.FROM_PATH)))
+        to_file = html.escape(os.path.basename(os.path.normpath(args.TO_PATH)))
 
         def printer_type(*pos_args, **kwargs):
             return HTMLPrinter(*pos_args, title=f"Graphtage Diff of {from_file} and {to_file}", **kwargs)
@@ -293,34 +298,8 @@ def main(argv=None) -> int:
 
     register_mimetypes()
 
-    if args.from_mime is not None:
-        from_mime = args.from_mime
-    else:
-        for typename in graphtage.FILETYPES_BY_TYPENAME:
-            from_mime = getattr(args, f'from_{typename}')
-            if from_mime is not None:
-                break
-        else:
-            from_mime = None
-
-    if args.to_mime is not None:
-        to_mime = args.to_mime
-    else:
-        for typename in graphtage.FILETYPES_BY_TYPENAME:
-            to_mime = getattr(args, f'to_{typename}')
-            if to_mime is not None:
-                break
-        else:
-            to_mime = None
-
-    if args.match_if:
-        match_if = expressions.parse(args.match_if)
-    else:
-        match_if = None
-    if args.match_unless:
-        match_unless = expressions.parse(args.match_unless)
-    else:
-        match_unless = None
+    args.match_if = expressions.parse(args.match_if) if args.match_if else None
+    args.match_unless = expressions.parse(args.match_unless) if args.match_unless else None
 
     if args.dict_strategy == "none":
         allow_key_edits = False
@@ -340,76 +319,31 @@ def main(argv=None) -> int:
         auto_match_keys=auto_match_keys,
         allow_list_edits=not args.no_list_edits,
         allow_list_edits_when_same_length=not args.no_list_edits_when_same_length,
+        printer=printer,
         ignore_list_order=args.ignore_list_order
     )
 
     broken_pipe = False
     try:
         with printer:
-            options.printer = printer
-            with PathOrStdin(args.FROM_PATH) as from_path, PathOrStdin(args.TO_PATH) as to_path:
-                try:
-                    from_format = graphtage.get_filetype(from_path, from_mime)
-                    to_format = graphtage.get_filetype(to_path, to_mime)
-                except ValueError as e:
-                    sys.stderr.write(f"Error: {e!s}\n\n")
-                    return EXIT_ERROR
-                with printer.tqdm(desc=f"Loading {from_path!s}", total=2, leave=False) as t:
-                    from_tree = from_format.build_tree_handling_errors(from_path, options)
-                    t.desc = f"Loading {to_path!s}"
-                    t.update(1)
-                    if isinstance(from_tree, str):
-                        sys.stderr.write(from_tree)
-                        sys.stderr.write('\n\n')
-                        return EXIT_ERROR
-                    to_tree = to_format.build_tree_handling_errors(to_path, options)
-                    t.update(1)
-                    if isinstance(to_tree, str):
-                        sys.stderr.write(to_tree)
-                        sys.stderr.write('\n\n')
-                        return EXIT_ERROR
-                if match_if is not None or match_unless is not None:
-                    for node in from_tree.dfs():
-                        if match_if is not None:
-                            MatchIf.apply(node, match_if)
-                        if match_unless is not None:
-                            MatchUnless.apply(node, match_unless)
-                had_edits = False
-                if args.only_edits:
-                    for edit in from_tree.get_all_edits(to_tree):
-                        printer.write(str(edit))
-                        printer.newline()
-                        had_edits = had_edits or edit.has_non_zero_cost()
-                elif args.edit_digest:
-                    if args.format is not None:
-                        formatter = graphtage.FILETYPES_BY_TYPENAME[args.format].get_default_formatter()
-                    else:
-                        formatter = from_format.get_default_formatter()
-
-                    for ancestors, edit in from_tree.get_all_edit_contexts(to_tree):
-                        for i, node in enumerate(ancestors):
-                            if node.parent is not None:
-                                node.parent.print_parent_context(printer, for_child=node)
-                            if i == len(ancestors) - 1:
-                                with printer.color(Fore.BLUE):
-                                    printer.write(" -> ")
-                                formatter.print(printer, edit)
-                        printer.newline()
-                        had_edits = had_edits or edit.has_non_zero_cost()
-                else:
-                    diff = from_tree.diff(to_tree)
-                    if args.format is not None:
-                        formatter = graphtage.FILETYPES_BY_TYPENAME[args.format].get_default_formatter()
-                    else:
-                        formatter = from_format.get_default_formatter()
-                    formatter.print(printer, diff)
-                    had_edits = any(any(e.has_non_zero_cost() for e in n.edit_list) for n in diff.dfs())
-            printer.write('\n')
+            from_dir = args.FROM_PATH != '-' and os.path.isdir(args.FROM_PATH)
+            to_dir = args.TO_PATH != '-' and os.path.isdir(args.TO_PATH)
+            if from_dir != to_dir:
+                sys.stderr.write("Error: expected two files or two directories\n")
+                status = EXIT_ERROR
+            elif from_dir:
+                status = _diff_directories(args, options)
+            else:
+                with PathOrStdin(args.FROM_PATH) as from_path, PathOrStdin(args.TO_PATH) as to_path:
+                    status = _diff_files(from_path, to_path, args, options)
     except KeyboardInterrupt:
         return -2  # SIGINT
     except BrokenPipeError:
         silence_broken_pipe()
         broken_pipe = True
+    except OSError as e:
+        sys.stderr.write(f"Error: {e}\n")
+        status = EXIT_ERROR
     finally:
         try:
             printer.close()
@@ -418,10 +352,127 @@ def main(argv=None) -> int:
             broken_pipe = True
     if broken_pipe:
         return EXIT_BROKEN_PIPE
-    if had_edits:
-        return EXIT_DIFFERENCES_FOUND
+    return status
+
+
+def _directory_files(root: str, relative: str = '') -> Iterator[str]:
+    """Yield regular files relative to root, skipping symlinks and propagating traversal errors."""
+    with os.scandir(os.path.join(root, relative)) as entries:
+        for entry in entries:
+            path = os.path.join(relative, entry.name)
+            if entry.is_dir(follow_symlinks=False):
+                yield from _directory_files(root, path)
+            elif entry.is_file(follow_symlinks=False):
+                yield path
+
+
+def _print_path(printer: Printer, change: str, path: str) -> None:
+    if not path.isprintable():
+        path = repr(path)
+    if isinstance(printer, HTMLPrinter):
+        path = html.escape(path)
+    printer.write(f"{change}: {path}")
+    printer.newline()
+
+
+def _diff_directories(args: argparse.Namespace, options: graphtage.BuildOptions) -> int:
+    from_files = set(_directory_files(args.FROM_PATH))
+    to_files = set(_directory_files(args.TO_PATH))
+    printer = options.printer
+    status = EXIT_SUCCESS
+    for path in sorted(from_files | to_files):
+        if path not in from_files:
+            _print_path(printer, 'Added', path)
+        elif path not in to_files:
+            _print_path(printer, 'Deleted', path)
+        else:
+            from_path = os.path.join(args.FROM_PATH, path)
+            to_path = os.path.join(args.TO_PATH, path)
+            # Formatters can change indentation. Keep one output stream (and one HTML document)
+            # without carrying those changes into the next pair.
+            indents, indent_str = printer.indents, printer.indent_str
+            try:
+                result = _diff_files(from_path, to_path, args, options, path)
+            except ValueError as e:
+                sys.stderr.write(f"Error comparing {path}: {e}\n")
+                return EXIT_ERROR
+            finally:
+                printer.indents, printer.indent_str = indents, indent_str
+            if result == EXIT_ERROR:
+                return EXIT_ERROR
+            if result == EXIT_SUCCESS:
+                continue
+        status = EXIT_DIFFERENCES_FOUND
+    return status
+
+
+def _diff_files(from_path: str, to_path: str, args: argparse.Namespace, options: graphtage.BuildOptions,
+                relative_path: str | None = None) -> int:
+    """Compare a file pair. Within a directory, label changes and omit unchanged files."""
+    printer = options.printer
+    try:
+        from_format = graphtage.get_filetype(from_path, args.from_mime)
+        to_format = graphtage.get_filetype(to_path, args.to_mime)
+    except ValueError as e:
+        sys.stderr.write(f"Error: {e}\n\n")
+        return EXIT_ERROR
+    with printer.tqdm(desc=f"Loading {from_path}", total=2, leave=False) as t:
+        trees = []
+        for path, filetype in ((from_path, from_format), (to_path, to_format)):
+            t.desc = f"Loading {path}"
+            try:
+                tree = filetype.build_tree_handling_errors(path, options)
+            except (ValueError, LookupError, csv.Error) as e:
+                # Some parsers raise input errors instead of returning a diagnostic string.
+                sys.stderr.write(f"Error loading {path}: {e}\n\n")
+                return EXIT_ERROR
+            t.update(1)
+            if isinstance(tree, str):
+                # Format parsers often report just the basename, which can recur in a directory tree.
+                if relative_path is not None:
+                    sys.stderr.write(f"{path}: ")
+                sys.stderr.write(f"{tree}\n\n")
+                return EXIT_ERROR
+            trees.append(tree)
+        from_tree, to_tree = trees
+    if args.match_if is not None or args.match_unless is not None:
+        for node in from_tree.dfs():
+            if args.match_if is not None:
+                MatchIf.apply(node, args.match_if)
+            if args.match_unless is not None:
+                MatchUnless.apply(node, args.match_unless)
+
+    output_format = graphtage.FILETYPES_BY_TYPENAME[args.format] if args.format else from_format
+    formatter = output_format.get_default_formatter()
+    if args.only_edits or args.edit_digest:
+        had_edits = False
+        for ancestors, edit in from_tree.get_all_edit_contexts(to_tree):
+            if relative_path is not None and not had_edits:
+                _print_path(printer, 'Changed', relative_path)
+            had_edits = True
+            if args.only_edits:
+                printer.write(str(edit))
+            else:
+                for node in ancestors:
+                    if node.parent is not None:
+                        node.parent.print_parent_context(printer, for_child=node)
+                with printer.color(Fore.BLUE):
+                    printer.write(" -> ")
+                formatter.print(printer, edit)
+            printer.newline()
     else:
-        return EXIT_SUCCESS
+        diff = from_tree.diff(to_tree)
+        had_edits = any(any(e.has_non_zero_cost() for e in n.edit_list) for n in diff.dfs())
+        if relative_path is not None:
+            if not had_edits:
+                return EXIT_SUCCESS
+            _print_path(printer, 'Changed', relative_path)
+        formatter.print(printer, diff)
+        if relative_path is not None:
+            printer.newline()
+    if relative_path is None:
+        printer.write('\n')
+    return EXIT_DIFFERENCES_FOUND if had_edits else EXIT_SUCCESS
 
 
 if __name__ == '__main__':
