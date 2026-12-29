@@ -257,6 +257,10 @@ By default, Graphtage will only use ANSI color in its output if it is run from a
 to have Graphtage emit colorized output from a script or pipe, use the `--color` or `-c` argument. To disable color even
 when running on a TTY, use `--no-color`.
 
+Graphtage uses black text on red and green highlights by default. If your terminal uses dark shades of red
+and green, use `--diff-foreground white` for bright white text. This option only affects colored terminal
+output. In Python, pass `diff_foreground="white"` to `Printer`.
+
 ### HTML Output
 Graphtage can optionally emit the diff in HTML with the `--html` option.
 ```console

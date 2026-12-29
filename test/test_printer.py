@@ -2,10 +2,16 @@ import json
 import subprocess
 import sys
 import tempfile
+from io import StringIO
 from os.path import join
 from unittest import TestCase
 
+from colorama import Back, Fore, Style
+
+from graphtage import Insert, Remove, Replace, StringEdit, StringNode
 from graphtage.__main__ import EXIT_BROKEN_PIPE
+from graphtage.json import JSONFormatter, build_tree
+from graphtage.printer import STRIKETHROUGH, UNDER_PLUS, Printer
 
 FROM_JSON = '{"a": 1, "b": [1, 2, 3]}'
 TO_JSON = '{"a": 2, "b": [1, 2, 4]}'
@@ -62,6 +68,69 @@ def run_graphtage_into_a_closed_pipe(*args: str) -> tuple[int, bytes]:
 
 
 class TestPrinter(TestCase):
+    def test_diff_foreground_on_changed_numbers(self):
+        default = run_graphtage("--color").decode()
+        white = run_graphtage("--color", "--diff-foreground", "white").decode()
+        for background, text in ((Back.RED, "1" + STRIKETHROUGH), (Back.GREEN, "2" + UNDER_PLUS)):
+            self.assertIn(Fore.BLACK + background + text, default)
+            self.assertIn(Fore.WHITE + background + Style.BRIGHT + text, white)
+
+    def test_insert_and_remove_keep_contrast_inside_nested_values(self):
+        node = build_tree({"key": "line\n"})
+        for edit, background, mark in ((Insert, Back.GREEN, UNDER_PLUS), (Remove, Back.RED, STRIKETHROUGH)):
+            with self.subTest(edit=edit):
+                stream = StringIO()
+                printer = Printer(stream, ansi_color=True)
+                JSONFormatter.DEFAULT_INSTANCE.print(printer, edit(node, build_tree([])))
+                output = stream.getvalue()
+                self.assertIn(Fore.BLACK + background + "{" + mark, output)
+                self.assertNotIn(Fore.BLUE, output)
+                self.assertNotIn(Fore.YELLOW, output)
+                self.assertNotIn(Style.BRIGHT, output)
+
+    def test_replace_respects_printer_foreground(self):
+        stream = StringIO()
+        printer = Printer(stream, ansi_color=True, diff_foreground="white")
+        JSONFormatter.DEFAULT_INSTANCE.print(printer, Replace(build_tree(1), build_tree(2)))
+        output = stream.getvalue()
+        self.assertIn(Fore.WHITE + Back.RED + Style.BRIGHT + "1", output)
+        self.assertIn(Fore.CYAN + " -> ", output)
+        self.assertIn(Fore.WHITE + Back.GREEN + Style.BRIGHT + "2", output)
+
+    def test_inline_and_trailing_changes_respect_white_foreground(self):
+        edit = StringEdit(StringNode("aXcD"), StringNode("aYcE"))
+        stream = StringIO()
+        printer = Printer(stream, ansi_color=True, diff_foreground="white")
+        JSONFormatter.DEFAULT_INSTANCE.print(printer, edit)
+        output = stream.getvalue()
+        for removed, inserted in (("X", "Y"), ("D", "E")):
+            self.assertIn(Fore.WHITE + Back.RED + Style.BRIGHT + removed + STRIKETHROUGH, output)
+            self.assertIn(Fore.WHITE + Back.GREEN + Style.BRIGHT + inserted + UNDER_PLUS, output)
+        self.assertIn(Back.RESET + Fore.GREEN + "c", output)
+
+    def test_highlight_restores_inherited_color_and_brightness(self):
+        stream = StringIO()
+        printer = Printer(stream, ansi_color=True)
+        with printer.bright(), printer.diff_highlight(Back.GREEN):
+            printer.write("added")
+        self.assertIn(Style.NORMAL + "added" + Style.BRIGHT, stream.getvalue())
+
+        stream = StringIO()
+        printer = Printer(stream, ansi_color=True, diff_foreground="white")
+        with printer.color(Fore.WHITE):
+            with printer.diff_highlight(Back.RED):
+                printer.write("removed")
+            printer.write("unchanged")
+        self.assertIn("removed" + Style.NORMAL + Back.RESET + "unchanged", stream.getvalue())
+
+    def test_diff_foreground_does_not_enable_color(self):
+        self.assertEqual(run_graphtage("--no-color"), run_graphtage("--diff-foreground", "white"))
+        stream = StringIO()
+        printer = Printer(stream, ansi_color=False, diff_foreground="white")
+        edit = StringEdit(StringNode("aX"), StringNode("aY"))
+        JSONFormatter.DEFAULT_INSTANCE.print(printer, edit)
+        self.assertEqual('"a~~X~~++Y++"', stream.getvalue())
+
     def test_import_does_not_wrap_stdout(self):
         """Importing the library must not replace :attr:`sys.stdout` with colorama's wrapper."""
         code = (
@@ -89,7 +158,9 @@ class TestPrinter(TestCase):
     def test_html_output_is_colored_when_forced(self):
         """``--html --color`` must emit HTML colors rather than ANSI escapes."""
         output = run_graphtage("--html", "--color")
-        self.assertIn(b"color:", output)
+        self.assertIn(b"color: white;", output)
+        self.assertIn(b"background-color: red;", output)
+        self.assertIn(b"background-color: green;", output)
         self.assertNotIn(ANSI_ESCAPE, output)
 
     def test_closing_the_pipe_early_is_quiet(self):

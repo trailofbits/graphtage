@@ -313,11 +313,11 @@ class Match(ConstantCostEdit):
 
     def print(self, formatter: GraphtageFormatter, printer: Printer):
         if self.bounds() > Range(0, 0):
-            with printer.bright().background(Back.RED).color(Fore.WHITE), printer.strike():
+            with printer.diff_highlight(Back.RED), printer.strike():
                 formatter.print(printer=printer, node_or_edit=self.from_node, with_edits=False)
             with printer.color(Fore.CYAN):
                 printer.write(' -> ')
-            with printer.bright().background(Back.GREEN).color(Fore.WHITE), printer.under_plus():
+            with printer.diff_highlight(Back.GREEN), printer.under_plus():
                 formatter.print(printer=printer, node_or_edit=self.to_node, with_edits=False)
         else:
             formatter.print(printer=printer, node_or_edit=self.to_node, with_edits=False)
@@ -342,11 +342,11 @@ class Replace(ConstantCostEdit):
 
     def print(self, formatter: GraphtageFormatter, printer: Printer):
         if self.bounds().upper_bound > 0:
-            with printer.bright().color(Fore.WHITE).background(Back.RED):
+            with printer.diff_highlight(Back.RED):
                 formatter.print(printer, self.from_node, False)
             with printer.color(Fore.CYAN):
                 printer.write(' -> ')
-            with printer.bright().color(Fore.WHITE).background(Back.GREEN):
+            with printer.diff_highlight(Back.GREEN):
                 formatter.print(printer, self.to_node, False)
         else:
             formatter.print(printer, self.to_node, False)
@@ -375,7 +375,7 @@ class Remove(ConstantCostEdit):
         from_node.removed = True
 
     def print(self, formatter: GraphtageFormatter, printer: Printer):
-        with printer.bright(), printer.background(Back.RED), printer.color(Fore.WHITE):
+        with printer.diff_highlight(Back.RED):
             if not printer.ansi_color:
                 printer.write(self.REMOVE_STRING)
                 formatter.print(printer, self.from_node, False)
@@ -416,7 +416,7 @@ class Insert(ConstantCostEdit):
         return self.from_node
 
     def print(self, formatter: GraphtageFormatter, printer: Printer):
-        with printer.bright().background(Back.GREEN).color(Fore.WHITE):
+        with printer.diff_highlight(Back.GREEN):
             if not printer.ansi_color:
                 printer.write(self.INSERT_STRING)
                 formatter.print(printer, self.to_insert, False)
